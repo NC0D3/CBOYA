@@ -11,16 +11,17 @@ import sys
 from PyQt5.QtCore import Qt,QTimer,QSize
 from PyQt5.QtGui import QPixmap, QColor, QFontDatabase, QFont, QIcon, QImage, QPainter, QPainterPath
 from PyQt5.QtWidgets import QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QPushButton, QLabel, QGraphicsDropShadowEffect, QSizePolicy, QFrame, QStackedWidget, QScrollArea, QLineEdit, QTableWidget, QTableWidgetItem, QMessageBox, QSlider, QComboBox
-from gpiozero import PWMLED
+from gpiozero import PWMLED,Button
 import rooter
 from picamera2 import Picamera2
 import numpy as np
+
 #variables
 main_color="#005281"
 dark_color="#113042"
 light_color="#E1DEE3"
 asparagus_color="#679436"
- 
+
 class MainWindow(QWidget):
     def __init__(self):
         super().__init__()
@@ -28,6 +29,10 @@ class MainWindow(QWidget):
         self.threshold=127
         self.picam=None
         self.ser=None
+        self.emerFlag=False
+        self.emergencia=Button(3,bounce_time=0.1)
+        self.emergencia.when_pressed=self.terminar
+        self.emergencia.when_released=self.desterminar
         # Configuración de la ventana principal
         self.setWindowTitle("CBOYA")
         self.setGeometry(0, 0, 1024, 600)
@@ -103,7 +108,7 @@ class MainWindow(QWidget):
         DiagnosticoBTN.setFixedWidth(256)
         MenuLYT.addWidget(DiagnosticoBTN)
         self.MenuBTNS.append(DiagnosticoBTN)
- 
+        
         MedicionBTN=QPushButton("        Modo\n     Medición", self)
         MedicionBTN.setIcon(self.create_colored_icon("media/MedicionICON.png",QColor(main_color)))
         MedicionBTN.setIconSize(QSize(87,87))
@@ -113,7 +118,7 @@ class MainWindow(QWidget):
         MedicionBTN.setFixedWidth(256)
         MenuLYT.addWidget(MedicionBTN)
         self.MenuBTNS.append(MedicionBTN)
- 
+        
         CalibracionBTN=QPushButton("        Modo\n  Calibración", self)
         CalibracionBTN.setIcon(self.create_colored_icon("media/CalibracionICON.png",QColor(main_color)))
         CalibracionBTN.setIconSize(QSize(87,87))
@@ -123,16 +128,16 @@ class MainWindow(QWidget):
         CalibracionBTN.setFixedWidth(256)
         MenuLYT.addWidget(CalibracionBTN)
         self.MenuBTNS.append(CalibracionBTN)
- 
+        
         DiagnosticoBTN.clicked.connect(lambda _,b=DiagnosticoBTN: self.modo_diagnostico(b))
         MedicionBTN.clicked.connect(lambda _,b=MedicionBTN: self.modo_medicion(b))
         CalibracionBTN.clicked.connect(lambda _,b=CalibracionBTN: self.modo_calibracion(b))
         PrincipalLYT.addWidget(Menu)
- 
+        
         # Sección inferior
         self.Cuerpo=QStackedWidget(self)
         self.Cuerpo.setStyleSheet(f"background-color:{main_color}")
- 
+        
         #Cuerpo Diagnostico
         Diagnostico=QWidget(self)
         DiagnosticoLYT=QHBoxLayout(Diagnostico)
@@ -149,7 +154,7 @@ class MainWindow(QWidget):
                 outline:none;
                 border:none;
             }}
- 
+            
             QScrollBar:vertical{{
                 outline:none;
                 border:none;
@@ -161,11 +166,11 @@ class MainWindow(QWidget):
                 outline:none;
                 border:none;
             }}
- 
+            
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical{{
                 height:0px;
             }}
- 
+        
         """)
         scroll.setWidget(self.DiagnosticoLBL)
         #boton de inicio
@@ -181,7 +186,7 @@ class MainWindow(QWidget):
         DiagnosticoLYT.addWidget(DiagnosticoInicioBTN)
         DiagnosticoInicioBTN.clicked.connect(lambda _,b=DiagnosticoInicioBTN: self.diagnosticar())
         self.Cuerpo.addWidget(Diagnostico)
- 
+        
         #######Cuerpo Medicion
         Medicion=QWidget(self)
         MedicionLYT=QHBoxLayout(Medicion)
@@ -249,27 +254,27 @@ class MainWindow(QWidget):
                 color:white;
                 border: 2px solid {light_color};
             }}
- 
+            
             QHeaderView::section:first{{
                 border-top-left-radius:15px;
                 border-bottom-left-radius:15px;
             }}
- 
+            
             QHeaderView::section:last{{
                 border-top-right-radius:15px;
                 border-bottom-right-radius:15px;
             }}
- 
+            
             QTableWidget::item{{
                 color:{light_color};
- 
+                
             }}
             QTableWidget{{
                 outline:none;
                 gridline-color:{light_color};
             }}
         """)
- 
+        
         TableScroll=QScrollArea(self)
         TableScroll.setWidgetResizable(True)
         TableScroll.setStyleSheet(f"""
@@ -277,7 +282,7 @@ class MainWindow(QWidget):
                 outline:none;
                 border:none;
             }}
- 
+            
             QScrollBar:vertical{{
                 outline:none;
                 border:none;
@@ -289,18 +294,18 @@ class MainWindow(QWidget):
                 outline:none;
                 border:none;
             }}
- 
+            
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical{{
                 height:0px;
             }}
- 
+        
         """)
         TableScroll.setWidget(self.MedicionTBL)
         MedicionLeftLYT.addWidget(TableScroll)
         ExportarBTN=QPushButton("Exportar",self)
         ExportarBTN.clicked.connect(self.modo_exportar)
         MedicionLeftLYT.addWidget(ExportarBTN)
- 
+        
         #lado derecho
         MedicionRight=QWidget(self)
         MedicionRightLYT=QVBoxLayout(MedicionRight)
@@ -316,15 +321,15 @@ class MainWindow(QWidget):
         MedicionInicioBTN.clicked.connect(self.medir)
         MedicionRightLYT.addWidget(self.CameraMedLBL)
         MedicionRightLYT.addWidget(MedicionInicioBTN)
- 
+        
         MedicionLYT.addWidget(MedicionLeft)
         MedicionLYT.addWidget(MedicionRight)
         MedicionLYT.setStretch(0,1)
         MedicionLYT.setStretch(1,0)
- 
- 
+        
+        
         self.Cuerpo.addWidget(Medicion)
- 
+        
         #Cuerpo Calibracion
         Calibracion=QWidget(self)
         CalibracionLYT=QHBoxLayout(Calibracion)
@@ -334,11 +339,11 @@ class MainWindow(QWidget):
         self.CameraCaliLBL=QLabel(CaliIzquierda)
         self.CameraCaliLBL.setAlignment(Qt.AlignCenter)
         CaliIzquierdaLYT.addWidget(self.CameraCaliLBL)
- 
+        
         self.CameraCali2LBL=QLabel(CaliIzquierda)
         self.CameraCali2LBL.setAlignment(Qt.AlignCenter)
         CaliIzquierdaLYT.addWidget(self.CameraCali2LBL)
- 
+        
         CalibracionLYT.addWidget(CaliIzquierda)
         #cuerpo calibracion derecha
         CaliDerecha=QWidget(self) 
@@ -412,7 +417,7 @@ class MainWindow(QWidget):
         CaliDerechaLYT.addWidget(CaliSaveBTN)
         CalibracionLYT.addWidget(CaliDerecha)
         self.Cuerpo.addWidget(Calibracion)
- 
+        
         #########teclado alfanumerico
         TecladoAlfa=QWidget(self)
         TecladoAlfaLYT=QGridLayout(TecladoAlfa)
@@ -423,7 +428,7 @@ class MainWindow(QWidget):
             ['A','S','D','F','G','H','J','K','L','Ñ'],
             ['Z','X','C','V','B','N','M','Borrar']
         ]
- 
+        
         for row,key_row in enumerate(Keys):
             for col,key in enumerate(key_row):
                 if key == "Label":
@@ -460,7 +465,7 @@ class MainWindow(QWidget):
                     TecladoAlfaLYT.addWidget(Tecla,row,col,1,1)
                     Tecla.clicked.connect(lambda _,k=key,lbl=LabelTecladoAlfa:lbl.setText((lbl.text()+k)[:10]))
         self.Cuerpo.addWidget(TecladoAlfa)        
- 
+        
         #########teclado replicas
         TecladoNum1=QWidget(self)
         TecladoNum1LYT=QGridLayout(TecladoNum1)
@@ -470,7 +475,7 @@ class MainWindow(QWidget):
             ['4','5','6'],
             ['Borrar']
         ]
- 
+        
         for row,key_row in enumerate(Keys):
             for col,key in enumerate(key_row):
                 if key == "Label":
@@ -507,7 +512,7 @@ class MainWindow(QWidget):
                     TecladoNum1LYT.addWidget(Tecla,row,col,1,1)
                     Tecla.clicked.connect(lambda _,k=key,lbl=LabelTecladoNum1:lbl.setText((lbl.text()+k)[:1]))
         self.Cuerpo.addWidget(TecladoNum1)        
- 
+        
         #########teclado fecha
         TecladoDate=QWidget(self)
         TecladoDateLYT=QGridLayout(TecladoDate)
@@ -518,7 +523,7 @@ class MainWindow(QWidget):
             ['7','8','9'],
             ['/','0','Borrar']
         ]
- 
+        
         for row,key_row in enumerate(Keys):
             for col,key in enumerate(key_row):
                 if key == "Label":
@@ -555,13 +560,13 @@ class MainWindow(QWidget):
                     TecladoDateLYT.addWidget(Tecla,row,col,1,1)
                     Tecla.clicked.connect(lambda _,k=key,lbl=LabelTecladoDate:lbl.setText((lbl.text()+k)[:10]))
         self.Cuerpo.addWidget(TecladoDate)        
- 
+        
         ########selector de usb
         self.USB=QWidget(self)
         self.USBLYT=QVBoxLayout(self.USB)
         self.Cuerpo.addWidget(self.USB)
- 
- 
+        
+        
         PrincipalLYT.addWidget(self.Cuerpo)
         # Asignar el layout principal
         self.setLayout(PrincipalLYT)
@@ -569,11 +574,10 @@ class MainWindow(QWidget):
         self.timer=QTimer()
         self.timer.timeout.connect(self.LiveView)
         self.timer.stop()
- 
+        
         QTimer.singleShot(1000,self.diagnosticar)
- 
+        
     def medir(self):
-        Pmedible=np.empty(0)
         self.timer.start(30)
         send="medicion\n"
         self.ser.write(send.encode())
@@ -582,6 +586,15 @@ class MainWindow(QWidget):
         respuesta=""
         while True:
             QApplication.processEvents()
+            if self.emerFlag==True:
+                print("emergencia!!!")
+                send="exit\n"
+                self.ser.write(send.encode())
+                send="exit\n"
+                self.ser.write(send.encode())
+                send="exitM\n"                    
+                self.ser.write(send.encode())
+                return None
             if self.ser.in_waiting>0:
                 respuesta = self.ser.readline().decode().strip()
                 break
@@ -590,48 +603,161 @@ class MainWindow(QWidget):
             for i in range(1,1+int(self.ReplicaIN.text())):
                 send="sigM\n"
                 self.ser.write(send.encode())
-                respuesta=""
-                while True:
-                    QApplication.processEvents()
-                    if self.ser.in_waiting>0:
-                        respuesta = self.ser.readline().decode().strip()
-                        break
-                print(f"{respuesta}")
-                if respuesta=="rm":
-                    for j in range(1,7):
-                        print(f"foto {j} de muestra {i}")
-                        respuesta=""
-                        send="next\n"
-                        self.ser.write(send.encode())
-                        while True:
-                            QApplication.processEvents()
-                            if self.ser.in_waiting>0:
-                                respuesta = self.ser.readline().decode().strip()
-                                break
-                        print(f"{respuesta}")
-                        if respuesta=="r":
-                            try:
-                                frame=self.picam.capture_array()
-                                distancias=rooter.rooteador(frame,self.threshold)
+                Pmedible=np.empty(0)
+                #label:comprobar
+                correct=0
+                while correct==0:
+                    respuesta=""
+                    while True:
+                        QApplication.processEvents()
+                        if self.emerFlag==True:
+                            print("emergencia!!!")
+                            send="exit\n"
+                            self.ser.write(send.encode())
+                            send="exit\n"
+                            self.ser.write(send.encode())
+                            send="exitM\n"                    
+                            self.ser.write(send.encode())
+                            return None
+                        if self.ser.in_waiting>0:
+                            respuesta = self.ser.readline().decode().strip()
+                            break
+                    print(f"{respuesta}")
+                    if respuesta=="rm":
+                        #comprobar cebolla
+                        frame=self.picam.capture_array()
+                        img = Image.fromarray(frame).convert('L')
+                        width, height = img.size
+                        binarized = np.array(img.point(lambda p: 1 if p > threshold else 0, mode='1')).astype(np.uint8)
+                        smoothed = cv2.GaussianBlur(binarized, (5, 5), 0)
+                        if np.sum(np.sum(smoothed, axis=1))==0:
+                            send="dcebolla\n"
+                            self.ser.write(send.encode())
+                            respuesta=""
+                            while True:
                                 QApplication.processEvents()
-                                #Pmedible=np.concatenate(Pmedible,distancias)
-                            except Exception as e:
-                                print(e)
-                                QMessageBox.critical(self,"Error","No hay cebolla o esta mal calibrado")
-                                distancias=None
+                                if self.emerFlag==True:
+                                    print("emergencia!!!")
+                                    send="exit\n"
+                                    self.ser.write(send.encode())
+                                    send="exit\n"
+                                    self.ser.write(send.encode())
+                                    send="exitM\n"                    
+                                    self.ser.write(send.encode())
+                                    return None
+                                if self.ser.in_waiting>0:
+                                    respuesta = self.ser.readline().decode().strip()
+                                    break
+                            print(f"{respuesta}")
+                            if respuesta=="scebolla":
+                                send="again\n"
+                                self.ser.write(send.encode())
+                                correct=0
+                            if respuesta=="ncebolla":
                                 send="exit\n"                    
                                 self.ser.write(send.encode())
-                                return
-                            if distancias is not None:
-                                print(f"Numero total de distancias calculadas: {len(distancias)}")
-                                for k, distancia in enumerate(distancias):
-                                    print(f"Distancia {k+1}: {distancia:.3f} mm")
-                print(f"distancias juntas: {Pmedible}")
+                                QMessageBox.critical(self,"Error","No hay cebolla o esta mal calibrado")
+                                distancias=None
+                                return None
+                        else:
+                            correct=1
+                    send="r\n"                    
+                    self.ser.write(send.encode())
+                for j in range(1,7):
+                    print(f"foto {j} de muestra {i}")
+                    respuesta=""
+                    send="next\n"
+                    self.ser.write(send.encode())
+                    while True:
+                        QApplication.processEvents()
+                        if self.emerFlag==True:
+                            print("emergencia!!!")
+                            send="exit\n"
+                            self.ser.write(send.encode())
+                            send="exit\n"
+                            self.ser.write(send.encode())
+                            send="exitM\n"                    
+                            self.ser.write(send.encode())
+                            return None
+                        if self.ser.in_waiting>0:
+                            respuesta = self.ser.readline().decode().strip()
+                            break
+                    print(f"{respuesta}")
+                    if respuesta=="r":
+                        try:
+                            time.sleep(0.1)
+                            frame=self.picam.capture_array()
+                            distancias=rooter.rooteador(frame,self.threshold)
+                            QApplication.processEvents()
+                            if self.emerFlag==True:
+                                print("emergencia!!!")
+                                send="exit\n"
+                                self.ser.write(send.encode())
+                                send="exit\n"
+                                self.ser.write(send.encode())
+                                send="exitM\n"                    
+                                self.ser.write(send.encode())
+                                return None
+                            if distancias is not None: 
+                                Pmedible=np.append(Pmedible,distancias)
+                        except Exception as e:
+                            print(e)
+                            QMessageBox.critical(self,"Error","No hay cebolla o esta mal calibrado")
+                            distancias=None
+                            send="exit\n"                    
+                            self.ser.write(send.encode())
+                            return None
+                        if distancias is not None:
+                            print(f"Numero total de distancias calculadas: {len(distancias)}")
+                            for k, distancia in enumerate(distancias):
+                                print(f"Distancia {k+1}: {distancia:.3f} mm")
+                Pmedible=np.sort(Pmedible)
+                vren=np.round(Pmedible)
+                vuni=np.unique(vren)
+                DF=np.array([])
+                for valor in vuni:
+                    grp=Pmedible[vren==valor]
+                    prom=np.mean(grp)
+                    DF=np.append(DF,prom)
+                print(f"distancias juntas: {DF}")
+                DFP=np.mean(DF)
+                try:                    
+                    self.MedicionTBL.insertRow(self.MedicionTBL.rowCount())
+                    Lote=QTableWidgetItem(self.LoteIN.text()+f".{i}")
+                    Lote.setTextAlignment(Qt.AlignCenter)
+                    self.MedicionTBL.setItem(self.MedicionTBL.rowCount()-1,0,Lote)
+                    Prom=QTableWidgetItem(f"{DFP:.3f}")
+                    Prom.setTextAlignment(Qt.AlignCenter)
+                    self.MedicionTBL.setItem(self.MedicionTBL.rowCount()-1,1,Prom)
+                    max1=QTableWidgetItem(f"{DF[-1]:.3f}")
+                    max1.setTextAlignment(Qt.AlignCenter)
+                    self.MedicionTBL.setItem(self.MedicionTBL.rowCount()-1,2,max1)
+                    max2=QTableWidgetItem(f"{DF[-2]:.3f}")
+                    max2.setTextAlignment(Qt.AlignCenter)
+                    self.MedicionTBL.setItem(self.MedicionTBL.rowCount()-1,3,max2)
+                    Fecha=QTableWidgetItem(self.FechaIN.text())
+                    Fecha.setTextAlignment(Qt.AlignCenter)
+                    self.MedicionTBL.setItem(self.MedicionTBL.rowCount()-1,4,Fecha)
+                except:
+                    QMessageBox.critical(self,"Error","No hay cebolla o esta mal calibrado")
+                    distancias=None
+                    send="exit\n"                    
+                    self.ser.write(send.encode())
+                    return None
                 send="Ok\n"
                 self.ser.write(send.encode())
                 respuesta=""
                 while True:
                     QApplication.processEvents()
+                    if self.emerFlag==True:
+                        print("emergencia!!!")
+                        send="exit\n"
+                        self.ser.write(send.encode())
+                        send="exit\n"
+                        self.ser.write(send.encode())
+                        send="exitM\n"                    
+                        self.ser.write(send.encode())
+                        return None
                     if self.ser.in_waiting>0:
                         respuesta = self.ser.readline().decode().strip()
                         break
@@ -645,16 +771,12 @@ class MainWindow(QWidget):
             self.ser.write(send.encode())
         else:
             print(f"else: {respuesta}")
- 
-        for i in range(1,1+int(self.ReplicaIN.text())):
-            self.MedicionTBL.insertRow(self.MedicionTBL.rowCount())
-            Lote=QTableWidgetItem(self.LoteIN.text()+f".{i}")
-            Lote.setTextAlignment(Qt.AlignCenter)
-            self.MedicionTBL.setItem(self.MedicionTBL.rowCount()-1,0,Lote)
-            Fecha=QTableWidgetItem(self.FechaIN.text())
-            Fecha.setTextAlignment(Qt.AlignCenter)
-            self.MedicionTBL.setItem(self.MedicionTBL.rowCount()-1,4,Fecha)
- 
+        
+    def terminar(self):
+        self.emerFlag=True
+    def desterminar(self):
+        self.emerFlag=False
+    
     def diagnosticar(self):
         self.DiagnosticoLBL.setText("")
         self.MenuBTNS[1].setDisabled(True)
@@ -676,6 +798,9 @@ class MainWindow(QWidget):
         QApplication.processEvents()
         #diagnostico digital STM
         try:
+            send="exit\n"
+            self.ser.write(send.encode())
+            time.sleep(6)
             send="diagnostico\n"
             self.ser.write(send.encode())
             start=time.time()
@@ -790,12 +915,14 @@ class MainWindow(QWidget):
                 print(self.picam)
                 self.picam.configure(self.picam.create_preview_configuration(main={"format":"RGB888"}))
                 self.picam.start()
-                self.picam.set_controls({"AfMode":controls.AfModeEnum.Continuous})
+                self.picam.set_controls({"AfMode":controls.AfModeEnum.Manual})
+                self.picam.set_controls({"LensPosition":9.006155967712402})
                 self.timer.start(30)
             else:
                 self.picam.stop()
                 self.picam.start()
-                self.picam.set_controls({"AfMode":controls.AfModeEnum.Continuous})
+                self.picam.set_controls({"AfMode":controls.AfModeEnum.Manual})
+                self.picam.set_controls({"LensPosition":9.006155967712402})
                 self.timer.start(30)
             self.DiagnosticoLBL.setText(self.DiagnosticoLBL.text()+"\tCámara conectada\n")
         except Exception as e:
@@ -810,8 +937,8 @@ class MainWindow(QWidget):
         self.MenuBTNS[2].setStyleSheet(f"outline:none;color:{main_color};background-color:{light_color}; border-top-right-radius: 40px;border-top-left-radius: 40px; border-bottom-left-radius: 40px; border: 3px solid {main_color};")
         self.MenuBTNS[3].setDisabled(False)
         self.MenuBTNS[3].setStyleSheet(f"outline:none;color:{main_color};background-color:{light_color}; border-top-right-radius: 40px;border-top-left-radius: 40px; border: 3px solid {main_color};")
- 
- 
+            
+
     def exportar(self,button):
         path=os.path.join("/media/TT/"+button.text(),"table.csv")
         try:
@@ -832,9 +959,13 @@ class MainWindow(QWidget):
             QMessageBox.information(self,"Exportacion finalizada",f"el archivo table.csv se guardo en {path}") and self.Cuerpo.setCurrentIndex(1)
         except Exception as e:
             QMessageBox.critical(self,"Error",f"no se pudo exportar\n{e}")
- 
- 
+            
+    
     def save_config(self):
+        metadata=self.picam.capture_metadata()
+        if "FocusFoM" in metadata and "LensPosition" in metadata:
+            fVal=metadata["LensPosition"]
+            print(f"focus: {fVal}")
         self.brightness=self.LuzSLDR.value()
         self.threshold=self.UmbralSLDR.value()
         with open("setup.csv","w",newline="") as file:
@@ -842,14 +973,14 @@ class MainWindow(QWidget):
                 writer.writerow([self.brightness])
                 writer.writerow([self.threshold])
         QMessageBox.information(self,"Guardado exitoso","se haguardado la configuracion")
- 
- 
- 
+
+        
+        
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
             self.showNormal()  # Salir del modo pantalla completa
             event.accept()
- 
+
     def LiveView(self):
         frame=self.picam.capture_array()
         img = Image.fromarray(frame).convert('L')
@@ -860,7 +991,7 @@ class MainWindow(QWidget):
             bytes_per_line=ch*w
             qt_image=QImage(frame.tobytes(),w,h,bytes_per_line,QImage.Format_RGB888)
             pixmap=QPixmap.fromImage(qt_image)
- 
+            
             rounded=QPixmap(pixmap.size())
             rounded.fill(Qt.transparent)
             painter=QPainter(rounded)
@@ -871,23 +1002,23 @@ class MainWindow(QWidget):
             painter.setClipPath(path)
             painter.drawPixmap(0,0,pixmap)
             painter.end()
- 
+            
             self.CameraMedLBL.setPixmap(rounded)
             self.CameraMedLBL.setScaledContents(True)
             self.CameraMedLBL.setFixedHeight(48*5)
             self.CameraMedLBL.setFixedWidth(60*5)
- 
+            
             self.CameraCaliLBL.setPixmap(rounded)
             self.CameraCaliLBL.setScaledContents(True)
             self.CameraCaliLBL.setFixedHeight(48*4)
             self.CameraCaliLBL.setFixedWidth(60*4)
- 
- 
+            
+            
             h2,w2=binarized.shape
             binarized=(binarized*255).astype(np.uint8)
             qt_image2=QImage(binarized.tobytes(),w2,h2,w2,QImage.Format_Grayscale8)
             pixmap2=QPixmap.fromImage(qt_image2)
- 
+            
             rounded2=QPixmap(pixmap2.size())
             rounded2.fill(Qt.transparent)
             painter=QPainter(rounded2)
@@ -898,13 +1029,13 @@ class MainWindow(QWidget):
             painter.setClipPath(path)
             painter.drawPixmap(0,0,pixmap2)
             painter.end()
- 
+            
             self.CameraCali2LBL.setPixmap(rounded2)
             self.CameraCali2LBL.setScaledContents(True)
             self.CameraCali2LBL.setFixedHeight(48*4)
             self.CameraCali2LBL.setFixedWidth(60*4)
- 
- 
+        
+        
     def modo_exportar(self):
         for i in reversed(range(self.USBLYT.count())):
             widget=self.USBLYT.itemAt(i).widget()
@@ -916,13 +1047,13 @@ class MainWindow(QWidget):
         self.USBLYT.addWidget(Cancelar)
         Cancelar.clicked.connect(lambda:self.Cuerpo.setCurrentIndex(1))
         for device in os.listdir("/media/TT"):
-            if device=="NOD_F446RE":
+            if device=="NOD_F446RE1" or device=="NOD_F446RE":
                 print("node")
             else:
                 deviceBTN=QPushButton(device,self)
                 deviceBTN.clicked.connect(lambda _,BTN=deviceBTN:self.exportar(BTN))
                 self.USBLYT.addWidget(deviceBTN)
- 
+
     def modo_diagnostico(self,button):
         self.MenuBTNS[0].setStyleSheet(f"background-color:{light_color}; border-bottom-right-radius: 40px;")
         self.MenuBTNS[1].setStyleSheet(f"outline:none;color:{light_color};background-color:{main_color};border-top-right-radius: 40px; border-top-left-radius: 40px;")
@@ -935,8 +1066,8 @@ class MainWindow(QWidget):
         self.timer.stop()
         if 'self.picam' in globals():
             self.picam.stop()
- 
- 
+        
+        
     def modo_medicion(self,button):
         self.MenuBTNS[0].setStyleSheet(f"background-color:{light_color};")
         self.MenuBTNS[1].setStyleSheet(f"outline:none;color:{main_color};background-color:{light_color}; border-bottom-right-radius: 40px;border-top-right-radius: 40px; border-top-left-radius: 40px; border: 3px solid {main_color};")
@@ -948,7 +1079,7 @@ class MainWindow(QWidget):
         self.Cuerpo.setCurrentIndex(1)
         self.picam.start()
         self.timer.start(30)
- 
+        
     def modo_calibracion(self,button):
         self.MenuBTNS[0].setStyleSheet(f"background-color:{light_color};")
         self.MenuBTNS[1].setStyleSheet(f"outline:none;color:{main_color};background-color:{light_color};border-top-right-radius: 40px; border-top-left-radius: 40px; border: 3px solid {main_color};")
@@ -960,8 +1091,8 @@ class MainWindow(QWidget):
         self.Cuerpo.setCurrentIndex(2)
         self.picam.start()
         self.timer.start(30)
- 
- 
+        
+        
     def create_colored_icon(self, image_path, color):
         pixmap=QPixmap(image_path)
         colored_pixmap=QPixmap(pixmap.size())
@@ -973,7 +1104,7 @@ class MainWindow(QWidget):
         painter.fillRect(colored_pixmap.rect(),color)
         painter.end()
         return QIcon(colored_pixmap)
- 
+        
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = MainWindow()

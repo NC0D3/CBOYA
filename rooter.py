@@ -1,3 +1,18 @@
+import os
+from PIL import Image, ImageTk
+import matplotlib.pyplot as plt
+import numpy as np
+import cv2
+from picamera2 import Picamera2, Preview
+import time
+from skimage import morphology
+from libcamera import controls
+import tkinter as tk
+from tkinter import Label, Button
+from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
+from collections import deque
+from sklearn.cluster import KMeans
+
 # Función para verificar si un punto está dentro de los límites de la imagen
 def in_bounds(x, y, image):
     return 0 <= x < image.shape[0] and 0 <= y < image.shape[1]
@@ -29,20 +44,22 @@ def trace_all_paths_from_point_optimized(start_point, skeleton):
           distances.append(distance)
   return distances
 
-def rooteador(frame):
+def rooteador(frame,threshold):
     img = Image.fromarray(frame).convert('L')
     width, height = img.size
 
-    binarized = np.array(img.point(lambda p: 1 if p > 50 else 0, mode='1')).astype(np.uint8)
+    binarized = np.array(img.point(lambda p: 1 if p > threshold else 0, mode='1')).astype(np.uint8)
     smoothed = cv2.GaussianBlur(binarized, (5, 5), 0)
+    if np.sum(np.sum(smoothed, axis=1))==0:
+        return None    
     row_sums = np.sum(smoothed, axis=1)
     row_sums = np.convolve(row_sums, np.ones(5) / 5, mode='same')
 
     max_img = np.argmax(row_sums)
-    row_sums = row_sums[max_img + 300:]
-    smoothed = smoothed[max_img + 300:, :]
+    row_sums = row_sums[max_img:]
+    smoothed = smoothed[max_img:, :]
 
-    img = img.crop((0, max_img + 300, width, height))
+    img = img.crop((0, max_img, width, height))
     row_sums_derivative = np.abs(np.diff(row_sums)[2:])
     row_sums_derivative = np.convolve(row_sums_derivative, np.ones(10) / 10, mode='same')
     row_sums_derivative = (row_sums_derivative - np.min(row_sums_derivative)) / (np.max(row_sums_derivative) - np.min(row_sums_derivative))
@@ -66,7 +83,7 @@ def rooteador(frame):
         kernel = np.array([[1, 1, 1], [1, 10, 1], [1, 1, 1]])
         neighbor_count = cv2.filter2D(skeleton.astype(np.uint8), -1, kernel)
         tail_points = np.argwhere(neighbor_count == 11)
-        begin_points = tail_points[tail_points[:, 0] < 15]
+        begin_points = tail_points[tail_points[:, 0] < 30]
 
         # Crear máscara para excluir los begin_points
         mask = np.ones(len(tail_points), dtype=bool)
@@ -79,9 +96,9 @@ def rooteador(frame):
         end_roots = tail_points[mask]
 
         # Imprimir resultados
-        print("Total Tail Points:\n", len(tail_points))
-        print("Number of Begin Points:", len(begin_points))
-        print("Number of End Roots:", len(end_roots))
+        #print("Total Tail Points:", len(tail_points))
+        #print("Number of Begin Points:", len(begin_points))
+        #print("Number of End Roots:", len(end_roots))
 
 
         distances = []
@@ -96,20 +113,24 @@ def rooteador(frame):
 
         distances = [elemento for sublista in distances for elemento in sublista]
         distances=np.array(distances)
-        distances=np.sort(distances)/34.3
-        distances = distances[distances >= 3]
-
+        distances=np.sort(distances)*10/86
+        distances = distances[distances >= 1]
         # Número de grupos (clusters) es igual al tamaño de end_roots
         num_groups = len(end_roots)
-
+        print(num_groups)
         # Aplicar k-means clustering
-        kmeans = KMeans(n_clusters=num_groups, random_state=0, n_init='auto')
-        kmeans.fit(distances.reshape(-1, 1))
-        labels = kmeans.labels_
-        # Calcular el mean para cada grupo
-        means = np.array([np.mean(distances[labels == i]) for i in range(num_groups)])
-        means=np.sort(means)
-
+        if len(distances) >= num_groups:
+            kmeans = KMeans(n_clusters=num_groups, random_state=0, n_init='auto')
+            kmeans.fit(distances.reshape(-1, 1))
+            labels = kmeans.labels_
+            # Calcular el mean para cada grupo
+            means = np.array([np.mean(distances[labels == i]) for i in range(num_groups)])
+            means=np.sort(means)
+        elif len(distances) < num_groups:
+            means=distances
+        else:
+            return None
+        #print(f"distancias: {means}")
         return means
     else:
         print("No hay puntos de inicio.")
